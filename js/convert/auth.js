@@ -179,34 +179,51 @@ async function requireAuthPage() {
 async function requireAdmin() {
   try {
     const user = await fetchAuthMeWithRetry();
-    if (!user || user.role !== 'ADMIN') {
-      window.location.href = '../index.html';
+    if (!user) {
+      // Only bounce when we are sure there is no session
+      if (!(hasJwtCookie() || hasCachedUser() || justLoggedInRecently())) {
+        window.location.href = pageLoginPath();
+        return false;
+      }
+      // Cookie/token still present right after login — stay on page
+      return true;
+    }
+    const isAdmin = !!(user.isAdmin || String(user.role || '').toUpperCase() === 'ADMIN');
+    if (!isAdmin) {
+      // Logged in but not admin — send to user dashboard, never login bounce
+      window.location.href = pathIncludesAdmin() ? '../user/dashboard.html' : './user/dashboard.html';
       return false;
     }
+    try { localStorage.setItem('user', JSON.stringify(user)); } catch (_) {}
     return true;
   } catch (error) {
     if (isUnauthorizedError(error)) {
-      localStorage.removeItem('user');
-      window.location.href = '../login.html';
-      return false;
+      // Real 401 — clear and go login only if no recent login / no token
+      if (!(hasJwtCookie() || hasCachedUser() || justLoggedInRecently())) {
+        try { localStorage.removeItem('user'); localStorage.removeItem('jwt_token'); localStorage.removeItem('token'); } catch (_) {}
+        window.location.href = pageLoginPath();
+        return false;
+      }
+      // Just logged in; token may still be propagating — stay
+      return true;
     }
-    // Weak network: if we already know they are admin from cache, keep them
+    // Network errors: never bounce a successful session
     if (isNetworkOrTimeoutError(error) || (error.response && error.response.status >= 500)) {
       const cached = getCurrentUser();
-      if (cached && cached.role === 'ADMIN') {
-        console.warn('[auth] Network weak; keeping admin session from cache.');
-        return true;
-      }
-      if (hasJwtCookie() || hasCachedUser()) {
-        // Don't kick admin off the page; allow shell to load, data can retry later
+      if (cached || hasJwtCookie() || hasCachedUser() || justLoggedInRecently()) {
         console.warn('[auth] Network weak on admin guard; staying on page.');
         return true;
       }
     }
-    localStorage.removeItem('user');
-    window.location.href = '../login.html';
+    // Last resort: still prefer stay if any session signal exists
+    if (hasJwtCookie() || hasCachedUser() || justLoggedInRecently()) return true;
+    window.location.href = pageLoginPath();
     return false;
   }
+}
+
+function pathIncludesAdmin() {
+  try { return (window.location.pathname || '').includes('/admin/'); } catch (_) { return false; }
 }
 
 function isProtectedFrontendPath() {

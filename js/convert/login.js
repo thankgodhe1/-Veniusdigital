@@ -34,8 +34,8 @@ function loginIsUnauthorized(error) {
 
 function loginDestinationForUser(user) {
   user = user || {};
-  if (user.role === 'ADMIN') return './admin/manageusers.html';
-  return './user/dashboard.html';
+  const isAdmin = !!(user.isAdmin || String(user.role || '').toUpperCase() === 'ADMIN');
+  return isAdmin ? './admin/manageusers.html' : './user/dashboard.html';
 }
 
 function storeAuthSession(user, token) {
