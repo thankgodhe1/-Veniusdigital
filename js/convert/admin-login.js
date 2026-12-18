@@ -33,7 +33,6 @@ function loginIsUnauthorized(error) {
 }
 
 function loginDestinationForUser(user) {
-  // Project-2 style: normal login always goes to user dashboard
   return './admin/manageusers.html';
 }
 
