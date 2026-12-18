@@ -1,5 +1,5 @@
 // Project-1 style config.js adapted for Project-2 (token key compatibility)
-const API_BASE_URL = 'https://venusdigital-backend.onrender.com';
+const API_BASE_URL = 'https://veniusdigital-backend.onrender.com';
 
 // const API_BASE_URL = 'http://127.0.0.1:3000';
 
