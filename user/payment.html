@@ -834,7 +834,7 @@ body.light-mode [style*="border:1px solid #1e1e1e"],[style*="border:1px solid #2
                   <div class="mb-[16px]" x-data="{ copied: false }">
           <div class="text-[.72rem] text-[#444] uppercase tracking-[.07em] mb-[8px]">USDT Address</div>
           <div class="addr-field">
-            <input type="text" x-ref="walletAddr" value="TFQhp8tjugzwRjmRvge9ZrkjikC9PZivQP" readonly
+            <input type="text" x-ref="walletAddr" value="Loading address..." readonly
                    class="flex-1 bg-transparent border-none outline-none font-sora text-[.72rem] text-[#888] select-all min-w-0">
             <button @click="navigator.clipboard.writeText($refs.walletAddr.value); copied = true; setTimeout(() => copied = false, 2000)"
                     class="copy-btn flex-shrink-0">
@@ -2113,24 +2113,77 @@ document.addEventListener('DOMContentLoaded',()=>{
         if(bt) bt.textContent = 'Loan Repayment' + (d.installment ? (' — Installment #' + d.installment) : '');
       }
 
+      const methodName = d.method || (d.methodDoc && d.methodDoc.name) || 'Payment';
+      const address = d.address || '';
+      const qrUrl = d.qr_image_url || (d.methodDoc && d.methodDoc.qr_image_url) || '';
+      const logoUrl = d.logo_url || (d.methodDoc && d.methodDoc.logo_url) || '';
+      const network = d.network || (d.methodDoc && (d.methodDoc.network || (d.methodDoc.networks && d.methodDoc.networks[0]))) || '';
+
+      // Update method name / amount text nodes
       const texts = Array.from(card.querySelectorAll('*')).filter(e => e.children.length === 0);
       texts.forEach(el => {
         const t = el.textContent.trim();
-        if(t === 'USDT' || t === 'Bitcoin' || t === 'Ethereum') el.textContent = d.method || t;
+        if(t === 'USDT' || t === 'Bitcoin' || t === 'Ethereum' || t === 'Tether (USDT)' || t === 'Tether') el.textContent = methodName;
         if(t === '$100.00' || /^\$[0-9]+(\.[0-9]+)?$/.test(t)) el.textContent = amtStr;
       });
-      const addr = card.querySelector('input[readonly]');
-      if(addr) addr.value = d.address || 'Payment address will be provided by support';
+
+      // Method name display
+      document.querySelectorAll('.font-medium.text-\\[\\.95rem\\]').forEach(el => {
+        if(el.textContent.trim().length < 40) el.textContent = methodName;
+      });
+
+      // Address inputs
+      const addrInputs = card.querySelectorAll('input[readonly], input[x-ref="walletAddr"], .addr-field input');
+      addrInputs.forEach(addr => {
+        if(address) addr.value = address;
+        else if(!addr.value || addr.value === 'TFQhp8tjugzwRjmRvge9ZrkjikC9PZivQP') addr.value = 'Payment address will be provided by support';
+      });
+
+      // Address label
+      document.querySelectorAll('.text-\\[\\.72rem\\].text-\\[\\#444\\].uppercase, .addr-lbl').forEach(el => {
+        if(/address/i.test(el.textContent)) el.textContent = methodName + ' Address';
+      });
+
+      // Network badge
+      document.querySelectorAll('.net-badge').forEach(el => {
+        if(network) el.innerHTML = '<i class="fa-solid fa-circle-nodes text-[.6rem]"></i> ' + network;
+      });
+
+      // Logo
+      if(logoUrl){
+        document.querySelectorAll('.w-\\[48px\\] img, .w-\\[32px\\] img, img[alt="USDT"], img[alt="Bitcoin"]').forEach(img => {
+          img.src = logoUrl;
+          img.alt = methodName;
+        });
+      }
+
+      // Admin-uploaded QR code
+      let qrHost = document.querySelector('.addr-field');
+      if(qrHost){
+        let existing = document.getElementById('dynPayQr');
+        if(qrUrl){
+          if(!existing){
+            existing = document.createElement('div');
+            existing.id = 'dynPayQr';
+            existing.className = 'flex flex-col items-center gap-2 my-4';
+            qrHost.parentNode.insertBefore(existing, qrHost.nextSibling);
+          }
+          existing.innerHTML = '<div class="text-[.7rem] text-[#444] uppercase tracking-[.07em] mb-1">Scan QR Code</div><img src="'+String(qrUrl).replace(/"/g,'&quot;')+'" alt="Payment QR" class="w-[150px] h-[150px] object-contain bg-white rounded-xl p-2 border border-[#1e1e1e]"/>';
+        } else if(existing){
+          existing.remove();
+        }
+      }
+
       const info = Array.from(card.querySelectorAll('strong')).find(el => /\$[0-9]/.test(el.textContent));
       if(info) info.textContent = amtStr;
 
       const form = document.querySelector('#proof-upload')?.closest('form');
       if(form){
         form.querySelector('input[name=amount]')?.setAttribute('value', d.amount);
-        form.querySelector('input[name=paymethd_method]')?.setAttribute('value', d.method);
+        form.querySelector('input[name=paymethd_method]')?.setAttribute('value', methodName);
         let pm = form.querySelector('input[name=payment_method]');
         if(!pm){ pm = document.createElement('input'); pm.type='hidden'; pm.name='payment_method'; form.appendChild(pm); }
-        pm.value = d.method || '';
+        pm.value = methodName || '';
         form.addEventListener('submit', async e => {
           e.preventDefault();
           if(!form.reportValidity()) return;
@@ -2201,8 +2254,8 @@ document.addEventListener('DOMContentLoaded',()=>{
     document.querySelectorAll('input[name="paymethd_method"], input[name="payment_method"]').forEach(inp=>{
       inp.value = methodName;
     });
-    // Address fields
-    document.querySelectorAll('input[x-ref="walletAddr"], .addr-field input[readonly]').forEach(inp=>{
+    // Address fields (broad selectors so Alpine/static both update)
+    document.querySelectorAll('input[x-ref="walletAddr"], .addr-field input, input[readonly]').forEach(inp=>{
       if(address) inp.value = address;
     });
     // Network badges
@@ -2210,34 +2263,43 @@ document.addEventListener('DOMContentLoaded',()=>{
       if(network) el.innerHTML = '<i class="fa-solid fa-circle-nodes text-[.6rem]"></i> '+esc(network);
     });
     // Address label
-    document.querySelectorAll('.text-\\[\\.72rem\\].text-\\[\\#444\\].uppercase').forEach(el=>{
+    document.querySelectorAll('.text-\\[\\.72rem\\].text-\\[\\#444\\].uppercase, .addr-lbl').forEach(el=>{
       if(/address/i.test(el.textContent)) el.textContent = methodName + ' Address';
     });
     // Logo
     if(logo){
-      document.querySelectorAll('img[alt="USDT"], img[alt="Bitcoin"], .w-\\[48px\\] img, .w-\\[32px\\]').forEach(img=>{
+      document.querySelectorAll('img[alt="USDT"], img[alt="Bitcoin"], .w-\\[48px\\] img, .w-\\[32px\\] img').forEach(img=>{
         img.src = logo; img.alt = methodName;
       });
     }
-    // QR if present - inject near address
-    if(qr){
-      let host = document.querySelector('.addr-field');
-      if(host && !document.getElementById('dynPayQr')){
-        const wrap = document.createElement('div');
-        wrap.id='dynPayQr';
-        wrap.className='flex flex-col items-center gap-2 my-4';
-        wrap.innerHTML = '<img src="'+esc(qr)+'" alt="QR" class="w-[150px] h-[150px] object-contain bg-white rounded-xl p-2"/>';
-        host.parentNode.insertBefore(wrap, host.nextSibling);
+    // Admin-uploaded QR — create or update
+    const host = document.querySelector('.addr-field');
+    if(host){
+      let wrap = document.getElementById('dynPayQr');
+      if(qr){
+        if(!wrap){
+          wrap = document.createElement('div');
+          wrap.id = 'dynPayQr';
+          wrap.className = 'flex flex-col items-center gap-2 my-4';
+          host.parentNode.insertBefore(wrap, host.nextSibling);
+        }
+        wrap.innerHTML = '<div class="text-[.7rem] text-[#444] uppercase tracking-[.07em] mb-1">Scan QR Code</div><img src="'+esc(qr)+'" alt="Payment QR" class="w-[150px] h-[150px] object-contain bg-white rounded-xl p-2 border border-[#1e1e1e]"/>';
+      } else if(wrap){
+        wrap.remove();
       }
     }
-    // Ensure amount hidden field
-    document.querySelectorAll('form[action*="savedeposit"]').forEach(form=>{
+    // Ensure amount + method hidden fields
+    document.querySelectorAll('form').forEach(form=>{
+      if(!form.querySelector('input[name="proof"], #proof-upload')) return;
       let amt = form.querySelector('input[name="amount"]');
       if(!amt){ amt=document.createElement('input'); amt.type='hidden'; amt.name='amount'; form.appendChild(amt); }
       amt.value = String(amount);
       let meth = form.querySelector('input[name="paymethd_method"]');
       if(!meth){ meth=document.createElement('input'); meth.type='hidden'; meth.name='paymethd_method'; form.appendChild(meth); }
       meth.value = methodName;
+      let pm = form.querySelector('input[name="payment_method"]');
+      if(!pm){ pm=document.createElement('input'); pm.type='hidden'; pm.name='payment_method'; form.appendChild(pm); }
+      pm.value = methodName;
     });
   }catch(e){ console.error('payment draft load', e); }
 })();
